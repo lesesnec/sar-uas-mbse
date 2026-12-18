@@ -10,6 +10,8 @@ implementation repos are fed back in automatically to close verification.**
 
 **Status (baseline rev C): 24 / 24 system requirements VERIFIED · 7 / 7 hazards with verified mitigations (1 residual risk open) · 5 change proposals processed** ([traceability matrix](reports/trace_matrix.md) · [change log](docs/06_change_log.md))
 
+**[Design memo](docs/DESIGN_MEMO.md)**: a one-page summary of the problem, key decisions, alternatives I rejected, what I tested, and what I would do next.
+
 This is the first of three linked repositories:
 
 | Repo | Role |
