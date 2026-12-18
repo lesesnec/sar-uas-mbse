@@ -30,6 +30,8 @@ flowchart LR
     class SYS_MP_006 ok
     SYS_MP_007["SYS-MP-007<br/>planExportFormat"]
     class SYS_MP_007 ok
+    SYS_MP_008["SYS-MP-008<br/>windAwareEnergy"]
+    class SYS_MP_008 ok
     SYS_MA_001["SYS-MA-001<br/>routeFollowing"]
     class SYS_MA_001 ok
     SYS_MA_002["SYS-MA-002<br/>lostLinkContingency"]
@@ -48,6 +50,8 @@ flowchart LR
     class SYS_MA_008 ok
     SYS_MA_009["SYS-MA-009<br/>operatorOverride"]
     class SYS_MA_009 ok
+    SYS_MA_010["SYS-MA-010<br/>plannedLinkLoss"]
+    class SYS_MA_010 ok
     SYS_C2_001["SYS-C2-001<br/>stateReporting"]
     class SYS_C2_001 ok
     SYS_C2_002["SYS-C2-002<br/>linkLossDetection"]
@@ -68,6 +72,7 @@ flowchart LR
     STK_003 --> SYS_MP_005
     STK_006 --> SYS_MP_006
     STK_006 --> SYS_MP_007
+    STK_002 --> SYS_MP_008
     STK_001 --> SYS_MA_001
     STK_003 --> SYS_MA_002
     STK_003 --> SYS_MA_003
@@ -83,6 +88,8 @@ flowchart LR
     STK_004 --> SYS_MA_008
     STK_005 --> SYS_MA_009
     STK_002 --> SYS_MA_009
+    STK_001 --> SYS_MA_010
+    STK_003 --> SYS_MA_010
     STK_007 --> SYS_C2_001
     STK_003 --> SYS_C2_002
     STK_007 --> SYS_C2_003

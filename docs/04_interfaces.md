@@ -59,6 +59,15 @@ them can't be passed across the interface at all:
 | `constraints.nfzBuffer_m ≥ 200` | SYS-MP-003 |
 | `rallyPoint` required | SYS-MP-005 |
 | `waypoints[].legType` ∈ {TRANSIT, SEARCH, RETURN} | SYS-MA-001 (autonomy uses SEARCH legs for coverage) |
+| `plannedLinkLoss[].predictedDuration_s ≤ 600` | SYS-MP-005, SYS-MA-010 (v1.1) |
+| `forecastWind` (east/north m/s) | SYS-MP-008 (v1.1) |
+
+### Version history
+
+| Version | Baseline | Change |
+|---|---|---|
+| 1.0 | rev B | Initial |
+| 1.1 | rev C | Adds `plannedLinkLoss` (CP-001: out-of-range legs are declared, not just flagged) and `forecastWind` (CP-003). Both optional, so 1.0 consumers still validate. |
 
 ### Coordinate conventions
 
@@ -70,7 +79,7 @@ them can't be passed across the interface at all:
 
 ```json
 {
-  "icd": "ICD-002", "version": "1.0",
+  "icd": "ICD-002", "version": "1.1",
   "header": {"senderId": "GCS-1", "seq": 1, "timestamp": 0.0},
   "planId": "scenario_a-TERN-1", "vehicleId": "TERN-1",
   "launch": {"lat": 50.3700, "lon": -4.1400, "alt_m": 0},
@@ -80,6 +89,8 @@ them can't be passed across the interface at all:
   ],
   "rallyPoint": {"lat": 50.30, "lon": -4.20, "alt_m": 150},
   "constraints": {"nfzBuffer_m": 200, "linkRange_m": 50000, "trackSpacing_m": 480, "energyReserveFraction": 0.2},
+  "plannedLinkLoss": [{"fromSeq": 18, "toSeq": 23, "predictedDuration_s": 410}],
+  "forecastWind": {"east_mps": 0, "north_mps": -8},
   "predicted": {"distance_m": 98000, "duration_s": 3920, "energy_Wh": 1210, "energyFraction": 0.67,
                 "coverageFraction": 0.97, "outOfLinkLegs": []}
 }

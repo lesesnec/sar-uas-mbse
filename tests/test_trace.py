@@ -115,3 +115,48 @@ def test_evidence_must_be_tagged(tmp_path):
     trace.load_evidence(res, [f])
     trace.check_verification(res, True)
     assert any("not tagged with SYS-MP-001" in m for _, _, m in _msgs(res))
+
+
+# --------------------------------------------------------------------- hazards (rev C)
+def test_severe_hazard_needs_two_functions():
+    res = trace.TraceResult([_stk(), _sys()], hazards=[
+        {"id": "HAZ-X", "title": "t", "severity": "Catastrophic", "mitigations": ["SYS-MP-001"]}])
+    trace.check_hazards(res)
+    assert any("defense in depth" in m for _, _, m in _msgs(res))
+
+
+def test_hazard_with_missing_mitigation():
+    res = trace.TraceResult([_stk(), _sys()], hazards=[
+        {"id": "HAZ-X", "title": "t", "severity": "Minor", "mitigations": ["SYS-MA-999"]}])
+    trace.check_hazards(res)
+    assert ("ERROR", "HAZ-X", "mitigation SYS-MA-999 does not exist") in _msgs(res)
+
+
+def test_residual_hazard_stays_open_even_when_verified():
+    res = trace.TraceResult([_stk(), _sys()])
+    res.status["SYS-MP-001"] = "VERIFIED"
+    h = {"id": "H", "title": "t", "severity": "Minor", "mitigations": ["SYS-MP-001"]}
+    assert trace.hazard_status(res, h) == "MITIGATED"
+    assert trace.hazard_status(res, dict(h, residual="not enough")) == "RESIDUAL"
+
+
+# --------------------------------------------------------------------- change impact (rev C)
+import impact  # noqa: E402
+
+
+def test_impact_of_requirement_finds_model_tests_and_hazards():
+    imp = impact.impact_of("SYS-MA-007")
+    assert imp.satisfied_by == ["aircraft.autonomy.geofence"]
+    assert any("uas-mission-autonomy::" in t for t in imp.tests)
+    assert any(h.startswith("HAZ-01") for h in imp.hazards)
+
+
+def test_baseline_comparison_rev_b_to_c():
+    text, a, b = impact.compare(ROOT / "requirements" / "baselines" / "rev-B.yaml")
+    assert (a, b) == ("rev-B", "rev-C")
+    assert "**2 added · 4 modified · 0 deleted**" in text
+    assert "~~" in text and "**plan, and shall declare" in text  # word-level diff rendered
+
+
+def test_word_diff():
+    assert impact.word_diff("a b c", "a x c") == "a ~~b~~ **x** c"

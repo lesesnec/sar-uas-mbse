@@ -8,7 +8,10 @@ Checks, in order:
   3. Model consistency        - every requirement appears in the SysML v2 model with
                                 the same name; every system requirement has a satisfy
                                 relationship that lands inside its allocated function.
-  4. Verification closure     - (optional) reads verification result files exported by
+  4. Hazard mitigation      - every hazard in hazards.yaml is mitigated by existing
+                                requirements; Catastrophic/Hazardous hazards need
+                                mitigations in two or more functions (defense in depth).
+  5. Verification closure     - (optional) reads verification result files exported by
                                 the implementation repos and marks each requirement
                                 VERIFIED / FAILED / NOT RUN, with measured values.
 
@@ -37,6 +40,7 @@ from reqlib import (  # noqa: E402
     ID_RE,
     ROOT,
     Requirement,
+    load_hazards,
     load_requirements,
     model_requirements,
     model_satisfactions,
@@ -70,9 +74,13 @@ class Finding:
         return f"{self.level:5} {self.req:11} {self.msg}"
 
 
+SEVERE = {"Catastrophic", "Hazardous"}
+
+
 @dataclass
 class TraceResult:
     reqs: list[Requirement]
+    hazards: list[dict] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     children: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     satisfied_by: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
@@ -171,6 +179,29 @@ def check_model(res: TraceResult, model_src: str) -> None:
                 res.add("ERROR", r.id, f"satisfied by '{p}', outside allocated function {r.allocated_to}")
 
 
+def check_hazards(res: TraceResult) -> None:
+    by_id = {r.id: r for r in res.reqs}
+    for h in res.hazards:
+        mit = h.get("mitigations", [])
+        if not mit:
+            res.add("ERROR", h["id"], "hazard has no mitigating requirement")
+            continue
+        missing = [m for m in mit if m not in by_id]
+        for m in missing:
+            res.add("ERROR", h["id"], f"mitigation {m} does not exist")
+        functions = {by_id[m].allocated_to for m in mit if m in by_id}
+        if h.get("severity") in SEVERE and len(functions) < 2:
+            res.add("ERROR", h["id"], f"{h['severity']} hazard mitigated in only one function "
+                    f"({', '.join(sorted(functions))}); defense in depth needs two")
+
+
+def hazard_status(res: TraceResult, h: dict) -> str:
+    sts = [res.status.get(m) for m in h.get("mitigations", [])]
+    if not (sts and all(s == "VERIFIED" for s in sts)):
+        return "OPEN"
+    return "RESIDUAL" if h.get("residual") else "MITIGATED"
+
+
 def load_evidence(res: TraceResult, files: list[Path]) -> None:
     for f in files:
         data = json.loads(Path(f).read_text())
@@ -214,10 +245,11 @@ def check_verification(res: TraceResult, have_evidence: bool) -> None:
 
 def run(evidence_files: list[Path] | None = None) -> TraceResult:
     _, reqs = load_requirements()
-    res = TraceResult(reqs)
+    res = TraceResult(reqs, hazards=load_hazards())
     check_set(res)
     check_quality(res)
     check_model(res, read_model())
+    check_hazards(res)
     load_evidence(res, evidence_files or [])
     check_verification(res, bool(evidence_files))
     return res
@@ -273,6 +305,22 @@ def write_reports(res: TraceResult, outdir: Path) -> None:
             f"| {r.id} | {r.title} | {', '.join(r.parents)} | {r.allocated_to} | {sat} | "
             f"{(r.verification or {}).get('method', '—')} | {ev} | {_measured(res, r) or '—'} | {icon[st]} {st} |"
         )
+    if res.hazards:
+        lines += [
+            "",
+            "## Hazards → mitigating requirements",
+            "",
+            "| Hazard | Title | Severity | Mitigations | Functions | Status |",
+            "|---|---|---|---|---|---|",
+        ]
+        by_id = {r.id: r for r in res.reqs}
+        for h in res.hazards:
+            fns = sorted({by_id[m].allocated_to for m in h["mitigations"] if m in by_id})
+            st = hazard_status(res, h)
+            lines.append(f"| {h['id']} | {h['title']} | {h['severity']} | {', '.join(h['mitigations'])} | "
+                         f"{', '.join(fns)} | {'✅' if st == 'MITIGATED' else '🟡' if st == 'RESIDUAL' else '⚪'} {st} |")
+            if h.get("residual"):
+                lines.append(f"|  | ↳ residual risk: {' '.join(h['residual'].split())} | | | | |")
     if res.findings:
         lines += ["", "## Findings", "", "```"] + [str(f) for f in res.findings] + ["```"]
     (outdir / "trace_matrix.md").write_text("\n".join(lines) + "\n")
@@ -330,6 +378,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     if res.errors:
         return 1
+    open_haz = [h["id"] for h in res.hazards if hazard_status(res, h) == "OPEN"]
+    if res.hazards:
+        resid = [h["id"] for h in res.hazards if hazard_status(res, h) == "RESIDUAL"]
+        print(f"{len(res.hazards)} hazards | {len(res.hazards) - len(open_haz)} with all mitigations verified"
+              + (f" | residual risk open: {', '.join(resid)}" if resid else ""))
     if args.strict and counts.get("VERIFIED", 0) != len(sysreqs):
         print("--strict: not every system requirement is VERIFIED")
         return 1

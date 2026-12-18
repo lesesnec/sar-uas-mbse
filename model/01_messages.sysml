@@ -59,6 +59,18 @@ package TERN_Messages {
         attribute predictedEnergyFraction : Real;
         item waypoints : Waypoint[1..*] ordered;
         item rallyPoint : Waypoint;
+        attribute plannedLinkLoss : PlannedLinkLoss[0..*];  // v1.1, CP-001
+        attribute forecastWind : WindVector[0..1];          // v1.1, CP-003
+    }
+    attribute def PlannedLinkLoss {
+        doc /* Inclusive waypoint range expected to be beyond C2 link range (SYS-MP-005, SYS-MA-010). */
+        attribute fromSeq : Natural;
+        attribute toSeq : Natural;
+        attribute predictedDuration : TimeValue;
+    }
+    attribute def WindVector {
+        attribute east : SpeedValue;
+        attribute north : SpeedValue;
     }
     item def Waypoint {
         attribute latitude : Real;

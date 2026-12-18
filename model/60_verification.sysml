@@ -1,6 +1,6 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
- * Source: requirements/requirements.yaml (TERN-SRD rev B)
+ * Source: requirements/requirements.yaml (TERN-SRD rev C)
  * Regenerate with: python tools/gen_sysml.py
  */
 
@@ -56,6 +56,18 @@ package TERN_Verification {
             verify planExportFormat;
         }
     }
+    verification vc_windAwareEnergy_1 {
+        doc /* Test: uas-mission-planner::tests/test_requirements.py::test_sys_mp_008_wind_energy */
+        objective {
+            verify windAwareEnergy;
+        }
+    }
+    verification vc_windAwareEnergy_2 {
+        doc /* Test: uas-mission-autonomy::tests/test_requirements.py::test_sys_mp_008_energy_prediction_matches_sim */
+        objective {
+            verify windAwareEnergy;
+        }
+    }
     verification vc_routeFollowing_1 {
         doc /* Test: uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_001_cross_track */
         objective {
@@ -108,6 +120,12 @@ package TERN_Verification {
         doc /* Test: uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_009_operator_override */
         objective {
             verify operatorOverride;
+        }
+    }
+    verification vc_plannedLinkLoss_1 {
+        doc /* Test: uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_010_planned_link_loss */
+        objective {
+            verify plannedLinkLoss;
         }
     }
     verification vc_stateReporting_1 {

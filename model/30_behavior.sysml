@@ -13,7 +13,7 @@ package TERN_Behavior {
     attribute def PlanAccepted;
     attribute def TakeoffComplete;
     attribute def SearchComplete;
-    attribute def LinkLost      { doc /* no heartbeat for 30 s (SYS-MA-002) */ }
+    attribute def LinkLost      { doc /* no heartbeat for 30 s outside a planned link-loss window (SYS-MA-002, SYS-MA-010) */ }
     attribute def LinkRegained;
     attribute def RallyTimeout  { doc /* 120 s at rally point without link */ }
     attribute def NavDegraded   { doc /* estimated position error > 50 m (SYS-MA-004) */ }

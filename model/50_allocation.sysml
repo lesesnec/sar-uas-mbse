@@ -18,11 +18,13 @@ package TERN_Allocation {
         satisfy linkRangePlanning     by gcs.planning.linkRangeChecker;
         satisfy planningTime          by gcs.planning;
         satisfy planExportFormat      by gcs.planning.planExporter;
+        satisfy windAwareEnergy       by gcs.planning.energyChecker;
 
         /* ---- Mission Autonomy ---- */
         satisfy routeFollowing        by aircraft.autonomy.waypointGuidance;
         satisfy lostLinkContingency   by aircraft.autonomy.contingencyManager;
         satisfy linkRecovery          by aircraft.autonomy.contingencyManager;
+        satisfy plannedLinkLoss       by aircraft.autonomy.contingencyManager;
         satisfy navDegradedContingency by aircraft.autonomy.navMonitor;
         satisfy lowEnergyReturn       by aircraft.autonomy.energyMonitor;
         satisfy detectionConfirm      by aircraft.autonomy.detectionManager;

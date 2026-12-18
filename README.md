@@ -8,7 +8,7 @@ implementation repos are fed back in automatically to close verification.**
 
 [![design-checks](https://github.com/lesesnec/sar-uas-mbse/actions/workflows/ci.yml/badge.svg)](https://github.com/lesesnec/sar-uas-mbse/actions/workflows/ci.yml)
 
-**Status: 22 / 22 system requirements VERIFIED** ([traceability matrix](reports/trace_matrix.md))
+**Status (baseline rev C): 24 / 24 system requirements VERIFIED · 7 / 7 hazards with verified mitigations (1 residual risk open) · 5 change proposals processed** ([traceability matrix](reports/trace_matrix.md) · [change log](docs/06_change_log.md))
 
 This is the first of three linked repositories:
 
@@ -22,7 +22,7 @@ This is the first of three linked repositories:
 flowchart LR
     CONOPS[CONOPS<br/>docs/01] --> MT[Mission threads<br/>docs/02]
     MT --> STK[7 stakeholder needs]
-    STK --> SYS[22 system requirements<br/>requirements.yaml]
+    STK --> SYS[24 system requirements<br/>requirements.yaml rev C]
     SYS -- gen_sysml.py --> MODEL[SysML v2 model<br/>model/*.sysml]
     MODEL --> ARCH[Logical architecture<br/>+ allocation]
     MODEL --> ICD[ICD-001 / ICD-002<br/>+ JSON Schema]
@@ -30,7 +30,9 @@ flowchart LR
     ICD --> AUT[uas-mission-autonomy]
     PLN -- "verification/results.json" --> TRACE
     AUT -- "verification/results.json" --> TRACE
+    HAZ[7 hazards<br/>hazards.yaml] --> TRACE
     SYS --> TRACE[trace.py<br/>traceability + closure]
+    SYS -- "vs. frozen rev B" --> IMP[impact.py<br/>change record]
     MODEL --> TRACE
     TRACE --> RTM[reports/trace_matrix.md]
 ```
@@ -44,7 +46,10 @@ flowchart LR
 | Logical architecture, 4 trade studies, mode specification | [docs/03_architecture.md](docs/03_architecture.md) |
 | Interface control documents (C2 link, mission plan) | [docs/04_interfaces.md](docs/04_interfaces.md), [interfaces/](interfaces/) |
 | Design review package: entry criteria, risks, integration findings | [docs/05_design_review.md](docs/05_design_review.md) |
-| Requirements baseline (single source of truth) | [requirements/requirements.yaml](requirements/requirements.yaml) |
+| Configuration control: baselines, change proposals and dispositions | [docs/06_change_log.md](docs/06_change_log.md) |
+| Requirements baseline rev C (single source of truth) + frozen rev B | [requirements/](requirements/) |
+| Functional hazard assessment (7 hazards, severity, mitigations) | [requirements/hazards.yaml](requirements/hazards.yaml) |
+| Change-impact report rev B → rev C (generated) | [reports/change_impact_rev-B_to_rev-C.md](reports/change_impact_rev-B_to_rev-C.md) |
 | SysML v2 textual model | [model/](model/) |
 | Traceability matrix and requirement tree (generated) | [reports/](reports/) |
 
@@ -65,9 +70,11 @@ The model is validated in CI with the **OMG SysML v2 Pilot Implementation**
 (`tools/sysml_validate/validate.sh`), the reference parser and validator for
 the SysML v2 standard.
 
-## The traceability tool
+## The tools
 
-`tools/trace.py` runs the checks a design review would otherwise do by hand:
+### `trace.py`: traceability and verification closure
+
+It runs the checks a design review would otherwise do by hand:
 
 1. **Requirement set health.** IDs are unique and well formed, every parent
    exists, and there are no orphan requirements. Every stakeholder need is
@@ -79,28 +86,59 @@ the SysML v2 standard.
 3. **Model consistency.** Every requirement appears in the SysML model under
    the same name, and every `satisfy` relationship lands *inside* the function
    the requirement is allocated to.
-4. **Verification closure.** The tool reads the test results each
+4. **Hazard mitigation.** Every hazard is mitigated by requirements that
+   exist and are VERIFIED. Catastrophic and Hazardous hazards must be mitigated
+   in **at least two different functions** (defense in depth), so a single
+   software fault can't remove every protection. A hazard whose mitigations
+   pass but aren't yet sufficient is marked RESIDUAL, not closed.
+5. **Verification closure.** The tool reads the test results each
    implementation repo exports and marks each requirement VERIFIED, FAILED or
    NOT RUN, with the measured value next to the threshold.
+
+### `impact.py`: change-impact analysis
+
+```bash
+python tools/impact.py SYS-MA-002            # what does changing this touch?
+python tools/impact.py --baseline requirements/baselines/rev-B.yaml   # full change record
+```
+
+For any requirement it lists the needs it traces to, the model components that
+satisfy it, the interface definitions that mention it, the tests to re-run,
+the hazards it mitigates and the repositories affected. Compared against a
+frozen baseline, it produces a change record with a word-level text diff of
+every modified requirement. That record is what a change board reviews.
 
 ```bash
 pip install -r requirements.txt
 python tools/gen_sysml.py                      # regenerate model from requirements.yaml
 python tools/trace.py --strict --evidence verification/evidence/*.json
-pytest                                         # 12 tests: each check catches the defect it targets
+python tools/impact.py --baseline requirements/baselines/rev-B.yaml
+pytest                                         # 18 tests: each check catches the defect it targets
 tools/sysml_validate/validate.sh               # needs Java 21; downloads the pilot implementation once
 ```
 
 CI pulls the latest `verification/results.json` from both implementation repos
 on every push. If either repo's tests start failing, this repo's build fails too.
 
-## What integration testing found
+## How the design evolved: rev B → rev C
 
-Every requirement passed its own tests. Running the whole mission end to end in
-simulation still exposed four design problems. Two were caused by
-requirements that are each correct but contradict each other. All four are in
-the [design review](docs/05_design_review.md#integration-findings-from-uas-mission-autonomy-closed-loop-simulation),
-and two have open change proposals.
+Every requirement passed its own tests at rev B. Running whole missions, and
+then hundreds of randomized fault missions, still turned up five design
+problems. Two of them came from requirements that were each correct but
+contradicted each other. They led to four approved change proposals and one
+open one:
+
+* **CP-001** changed three requirements, one interface and both implementation
+  repos, so an aircraft can search beyond radio range in planned, bounded
+  windows (TERN-3 went from *never finishing* to completing its search).
+* **CP-005 (open)**: the planner's Monte Carlo trade study showed the coverage
+  requirement is met (99.9 %) while only 56 % of survivors are found within
+  2 hours. The requirement set measured the wrong thing for STK-001. That
+  question goes back to the stakeholders.
+
+Details: [change log](docs/06_change_log.md) · [design review](docs/05_design_review.md) ·
+[autonomy findings](https://github.com/lesesnec/uas-mission-autonomy/blob/main/docs/FINDINGS.md) ·
+[trade study](https://github.com/lesesnec/uas-mission-planner/blob/main/docs/trade_study.md)
 
 ## Scope
 

@@ -9,6 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 REQ_FILE = ROOT / "requirements" / "requirements.yaml"
+HAZARD_FILE = ROOT / "requirements" / "hazards.yaml"
 MODEL_DIR = ROOT / "model"
 
 ID_RE = re.compile(r"^(STK-\d{3}|SYS-(MP|MA|C2)-\d{3})$")
@@ -25,6 +26,7 @@ class Requirement:
     allocated_to: str | None = None
     verification: dict | None = None
     measure: dict | None = None
+    change: str | None = None
 
     @property
     def is_stakeholder(self) -> bool:
@@ -71,3 +73,9 @@ def model_satisfactions(src: str) -> list[tuple[str, str]]:
     for m in _SATISFY_RE.finditer(strip_comments(src)):
         out.append((m.group(1).split("::")[-1], m.group(2)))
     return out
+
+
+def load_hazards(path: Path = HAZARD_FILE) -> list[dict]:
+    if not path.exists():
+        return []
+    return yaml.safe_load(path.read_text()).get("hazards", [])

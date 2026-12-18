@@ -1,0 +1,65 @@
+# TERN Functional Hazard Assessment (FHA)
+#
+# Each hazard is a way the system could cause harm. Severity follows the
+# usual aviation scale (Catastrophic > Hazardous > Major > Minor). Every
+# hazard must be mitigated by system requirements; tools/trace.py checks that
+# each mitigation exists and is VERIFIED, and that Catastrophic and Hazardous
+# hazards have *defense in depth*: mitigations allocated to at least two
+# different functions, so one failure cannot remove all protection.
+# A hazard with a `residual` note stays OPEN even if every mitigation is
+# verified: the mitigations are not yet enough.
+
+hazards:
+  - id: HAZ-01
+    title: Aircraft enters restricted airspace
+    effect: Conflict with military range activity or crewed traffic; loss of operating approval.
+    severity: Catastrophic
+    causes: [route planned through no-fly zone, contingency route not deconflicted, navigation error]
+    mitigations: [SYS-MP-003, SYS-MA-007, SYS-MA-004]
+
+  - id: HAZ-02
+    title: Energy exhausted over water
+    effect: Loss of aircraft at sea; debris hazard to vessels.
+    severity: Hazardous
+    causes: [plan exceeds energy, unforecast headwind, high power draw]
+    mitigations: [SYS-MP-004, SYS-MP-008, SYS-MA-005]
+
+  - id: HAZ-03
+    title: Unpredictable behavior after C2 link loss
+    effect: Operator cannot anticipate aircraft position; airspace authority cannot deconflict.
+    severity: Hazardous
+    causes: [radio range exceeded, interference, ground station failure]
+    mitigations: [SYS-MA-002, SYS-MA-010, SYS-MP-005, SYS-C2-002]
+
+  - id: HAZ-04
+    title: Aircraft resumes search without operator awareness
+    effect: Operator loses track of one aircraft while managing others.
+    severity: Major
+    causes: [link recovered mid-contingency]
+    mitigations: [SYS-MA-003, SYS-C2-005]
+
+  - id: HAZ-05
+    title: Stale or duplicate command executed
+    effect: Aircraft performs an action the operator has already cancelled.
+    severity: Major
+    causes: [delayed packets, retransmission after dropout]
+    mitigations: [SYS-C2-006, SYS-C2-003]
+
+  - id: HAZ-06
+    title: Operator overloaded by alerts
+    effect: Real contingency missed among nuisance alerts across three aircraft.
+    severity: Major
+    causes: [link flapping at range edge, false detections]
+    mitigations: [SYS-MA-003, SYS-MA-006, SYS-C2-005]
+
+  - id: HAZ-07
+    title: Person in water not found in time
+    effect: Loss of life (mission failure rather than a safety-of-flight hazard).
+    severity: Catastrophic
+    causes: [coverage gaps, aircraft off track, missed or unreported detection]
+    mitigations: [SYS-MP-001, SYS-MA-001, SYS-MA-006, SYS-C2-005]
+    residual: >-
+      Mitigations are verified, but the planner trade study shows only ~56% of
+      survivors are found within 2 h over 400 km^2 with 3 aircraft. Coverage
+      (SYS-MP-001) does not measure timeliness. Open until CP-005 adds a
+      time-to-detect requirement and the CONOPS is updated on fleet size per area.

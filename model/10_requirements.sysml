@@ -1,6 +1,6 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
- * Source: requirements/requirements.yaml (TERN-SRD rev B)
+ * Source: requirements/requirements.yaml (TERN-SRD rev C)
  * Regenerate with: python tools/gen_sysml.py
  */
 
@@ -75,10 +75,13 @@ package TERN_Requirements {
         require constraint { predictedEnergyFraction <= 0.80 }
     }
     requirement <'SYS-MP-005'> linkRangePlanning {
-        doc /* The Mission Planning function shall flag every route leg that exceeds the
-            * predicted C2 link range and shall include a lost-link rally point inside link
-            * range and outside all no-fly zones in every plan. */
+        doc /* The Mission Planning function shall include a lost-link rally point inside
+            * link range and outside all no-fly zones in every plan, and shall declare
+            * every run of route legs beyond predicted C2 link range as a planned link-loss
+            * window of no more than 600 s predicted duration. */
         subject fn; // allocated to TERN_LogicalArchitecture::MissionPlanning
+        attribute maxPlannedSilence : TimeValue;
+        require constraint { maxPlannedSilence <= 600 [s] }
     }
     requirement <'SYS-MP-006'> planningTime {
         doc /* The Mission Planning function shall generate a complete plan for 3 aircraft
@@ -93,6 +96,14 @@ package TERN_Requirements {
             * format defined in ICD-002. */
         subject fn; // allocated to TERN_LogicalArchitecture::MissionPlanning
     }
+    requirement <'SYS-MP-008'> windAwareEnergy {
+        doc /* The Mission Planning function shall predict mission energy using the forecast
+            * wind vector, with a prediction error of no more than 5% against closed-loop
+            * simulation of the same plan and wind. */
+        subject fn; // allocated to TERN_LogicalArchitecture::MissionPlanning
+        attribute energyPredictionError : Real;
+        require constraint { energyPredictionError <= 0.05 }
+    }
 
     /* ---- allocated to MissionAutonomy ---- */
     requirement <'SYS-MA-001'> routeFollowing {
@@ -103,17 +114,18 @@ package TERN_Requirements {
         require constraint { crossTrackError <= 50 [m] }
     }
     requirement <'SYS-MA-002'> lostLinkContingency {
-        doc /* When the C2 link has been lost for more than 30 s, the Mission Autonomy
-            * function shall fly to the plan's lost-link rally point; if the link is not
-            * regained within 120 s of reaching the rally point, it shall return to launch. */
+        doc /* When the C2 link has been lost for more than 30 s outside a planned link-loss
+            * window, the Mission Autonomy function shall fly to the plan's lost-link rally
+            * point; if the link is not regained within 120 s of reaching the rally point,
+            * it shall return to launch. */
         subject fn; // allocated to TERN_LogicalArchitecture::MissionAutonomy
         attribute lostLinkDelay : TimeValue;
         require constraint { lostLinkDelay <= 30 [s] }
     }
     requirement <'SYS-MA-003'> linkRecovery {
         doc /* When the C2 link is regained during a lost-link contingency, the Mission
-            * Autonomy function shall hold position and await an operator command rather
-            * than resume the search autonomously. */
+            * Autonomy function shall hold at the lost-link rally point and await an
+            * operator command rather than resume the search autonomously. */
         subject fn; // allocated to TERN_LogicalArchitecture::MissionAutonomy
     }
     requirement <'SYS-MA-004'> navDegradedContingency {
@@ -125,9 +137,9 @@ package TERN_Requirements {
         require constraint { notifyLatency <= 2 [s] }
     }
     requirement <'SYS-MA-005'> lowEnergyReturn {
-        doc /* When remaining battery energy falls to the energy required to return to
-            * launch plus a 10% margin, the Mission Autonomy function shall abort the
-            * mission and return to launch. */
+        doc /* When remaining energy falls to the energy required to return to launch plus a
+            * 10% margin plus 200 Wh, the Mission Autonomy function shall abort the mission
+            * and return to launch. */
         subject fn; // allocated to TERN_LogicalArchitecture::MissionAutonomy
     }
     requirement <'SYS-MA-006'> detectionConfirm {
@@ -153,6 +165,13 @@ package TERN_Requirements {
         doc /* The Mission Autonomy function shall accept ABORT, HOLD, RESUME and GOTO
             * commands in every mode, with ABORT taking precedence over every behavior
             * except the geofence. */
+        subject fn; // allocated to TERN_LogicalArchitecture::MissionAutonomy
+    }
+    requirement <'SYS-MA-010'> plannedLinkLoss {
+        doc /* During a planned link-loss window declared in the active mission plan, the
+            * Mission Autonomy function shall continue the mission, and shall start the
+            * SYS-MA-002 lost-link timer when the window ends or its declared duration is
+            * exceeded, whichever is first. */
         subject fn; // allocated to TERN_LogicalArchitecture::MissionAutonomy
     }
 
@@ -205,6 +224,7 @@ package TERN_Requirements {
     #derivation connection { end #original ::> predictableLinkLoss; end #derive ::> linkRangePlanning; }
     #derivation connection { end #original ::> rapidPlanning; end #derive ::> planningTime; }
     #derivation connection { end #original ::> rapidPlanning; end #derive ::> planExportFormat; }
+    #derivation connection { end #original ::> safeOperations; end #derive ::> windAwareEnergy; }
     #derivation connection { end #original ::> rapidSearch; end #derive ::> routeFollowing; }
     #derivation connection { end #original ::> predictableLinkLoss; end #derive ::> lostLinkContingency; }
     #derivation connection { end #original ::> predictableLinkLoss; end #derive ::> linkRecovery; }
@@ -220,6 +240,8 @@ package TERN_Requirements {
     #derivation connection { end #original ::> navResilience; end #derive ::> behaviorPriority; }
     #derivation connection { end #original ::> spanOfControl; end #derive ::> operatorOverride; }
     #derivation connection { end #original ::> safeOperations; end #derive ::> operatorOverride; }
+    #derivation connection { end #original ::> rapidSearch; end #derive ::> plannedLinkLoss; }
+    #derivation connection { end #original ::> predictableLinkLoss; end #derive ::> plannedLinkLoss; }
     #derivation connection { end #original ::> situationalAwareness; end #derive ::> stateReporting; }
     #derivation connection { end #original ::> predictableLinkLoss; end #derive ::> linkLossDetection; }
     #derivation connection { end #original ::> situationalAwareness; end #derive ::> commandAssurance; }

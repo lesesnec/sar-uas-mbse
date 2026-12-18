@@ -10,12 +10,13 @@
 #   text          the requirement. System requirements use "shall".
 #   rationale     why the requirement exists / where the number comes from
 #   parents       IDs this requirement derives from (trace up)
+#   change        (optional) change proposal that added or last modified it
 #   allocated_to  logical function that owns it: MissionPlanning | MissionAutonomy | CommandAndControl
 #   measure       (optional) measure of effectiveness, emitted as a SysML constraint
 #   verification  method: Test | Analysis | Inspection | Demonstration
 #                 evidence: list of "<repo>::<test node id>" that close the requirement
 
-baseline: TERN-SRD rev B
+baseline: TERN-SRD rev C
 system: TERN Maritime Search-and-Rescue UAS
 
 stakeholder_needs:
@@ -129,12 +130,19 @@ system_requirements:
   - id: SYS-MP-005
     title: linkRangePlanning
     text: >-
-      The Mission Planning function shall flag every route leg that exceeds the
-      predicted C2 link range and shall include a lost-link rally point inside
-      link range and outside all no-fly zones in every plan.
-    rationale: Gives Mission Autonomy a pre-approved place to go when the link drops (see SYS-MA-002).
+      The Mission Planning function shall include a lost-link rally point inside
+      link range and outside all no-fly zones in every plan, and shall declare
+      every run of route legs beyond predicted C2 link range as a planned
+      link-loss window of no more than 600 s predicted duration.
+    rationale: >-
+      Gives Mission Autonomy a pre-approved place to go when the link drops
+      (SYS-MA-002) and tells it which link losses are expected (SYS-MA-010).
+      Rev C: out-of-range legs were only flagged, which conflicted with the
+      lost-link contingency (finding F-2).
+    change: CP-001
     parents: [STK-003]
     allocated_to: MissionPlanning
+    measure: {name: maxPlannedSilence, type: TimeValue, op: "<=", value: "600 [s]"}
     verification:
       method: Test
       evidence:
@@ -168,6 +176,25 @@ system_requirements:
         - uas-mission-planner::tests/test_requirements.py::test_sys_mp_007_icd002_schema
         - uas-mission-autonomy::tests/test_requirements.py::test_sys_mp_007_plan_ingest
 
+  - id: SYS-MP-008
+    title: windAwareEnergy
+    text: >-
+      The Mission Planning function shall predict mission energy using the
+      forecast wind vector, with a prediction error of no more than 5% against
+      closed-loop simulation of the same plan and wind.
+    rationale: >-
+      Still-air predictions under-estimated energy in strong wind (risk R-3).
+      The 5% bound is checked against the autonomy simulator, an independent model.
+    change: CP-003
+    parents: [STK-002]
+    allocated_to: MissionPlanning
+    measure: {name: energyPredictionError, type: Real, op: "<=", value: "0.05"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_008_wind_energy
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_mp_008_energy_prediction_matches_sim
+
   # ---------------------------------------------------------------- Mission Autonomy
   - id: SYS-MA-001
     title: routeFollowing
@@ -186,12 +213,14 @@ system_requirements:
   - id: SYS-MA-002
     title: lostLinkContingency
     text: >-
-      When the C2 link has been lost for more than 30 s, the Mission Autonomy
-      function shall fly to the plan's lost-link rally point; if the link is not
-      regained within 120 s of reaching the rally point, it shall return to launch.
+      When the C2 link has been lost for more than 30 s outside a planned
+      link-loss window, the Mission Autonomy function shall fly to the plan's
+      lost-link rally point; if the link is not regained within 120 s of
+      reaching the rally point, it shall return to launch.
     rationale: >-
       30 s rides through short dropouts. Flying toward the rally point (inside link
       range) gives the best chance to re-acquire before committing to return.
+    change: CP-001
     parents: [STK-003]
     allocated_to: MissionAutonomy
     measure: {name: lostLinkDelay, type: TimeValue, op: "<=", value: "30 [s]"}
@@ -204,9 +233,13 @@ system_requirements:
     title: linkRecovery
     text: >-
       When the C2 link is regained during a lost-link contingency, the Mission
-      Autonomy function shall hold position and await an operator command rather
-      than resume the search autonomously.
-    rationale: The operator must re-establish awareness before the aircraft goes back to work.
+      Autonomy function shall hold at the lost-link rally point and await an
+      operator command rather than resume the search autonomously.
+    rationale: >-
+      The operator must re-establish awareness before the aircraft goes back to
+      work. Rev C: holding where the link came back put the aircraft on the edge
+      of range and caused 274 alerts in one mission (finding F-1).
+    change: CP-004
     parents: [STK-003, STK-007]
     allocated_to: MissionAutonomy
     verification:
@@ -232,10 +265,14 @@ system_requirements:
   - id: SYS-MA-005
     title: lowEnergyReturn
     text: >-
-      When remaining battery energy falls to the energy required to return to
-      launch plus a 10% margin, the Mission Autonomy function shall abort the
-      mission and return to launch.
-    rationale: Plan-time reserve (SYS-MP-004) can be consumed by unforecast wind; this is the in-flight backstop.
+      When remaining energy falls to the energy required to return to launch
+      plus a 10% margin plus 200 Wh, the Mission Autonomy function shall abort
+      the mission and return to launch.
+    rationale: >-
+      Plan-time reserve (SYS-MP-004) can be consumed by unforecast wind; this is
+      the in-flight backstop. Rev C adds a 200 Wh floor (5% of capacity): a 10%
+      margin alone left 31 Wh at landing under high power draw (finding F-4).
+    change: CP-002
     parents: [STK-002]
     allocated_to: MissionAutonomy
     verification:
@@ -300,6 +337,25 @@ system_requirements:
       method: Test
       evidence:
         - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_009_operator_override
+
+  - id: SYS-MA-010
+    title: plannedLinkLoss
+    text: >-
+      During a planned link-loss window declared in the active mission plan, the
+      Mission Autonomy function shall continue the mission, and shall start the
+      SYS-MA-002 lost-link timer when the window ends or its declared duration
+      is exceeded, whichever is first.
+    rationale: >-
+      Lets aircraft search beyond radio range on legs the operator approved at
+      plan time, while still bounding how long an aircraft may be silent.
+      Resolves finding F-2.
+    change: CP-001
+    parents: [STK-001, STK-003]
+    allocated_to: MissionAutonomy
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_010_planned_link_loss
 
   # ---------------------------------------------------------------- Command and Control
   - id: SYS-C2-001
