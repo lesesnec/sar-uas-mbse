@@ -1,0 +1,385 @@
+# TERN Maritime SAR UAS — requirements baseline
+#
+# Single source of truth for stakeholder needs and system requirements.
+# model/10_requirements.sysml is GENERATED from this file (tools/gen_sysml.py);
+# do not hand-edit the generated model file.
+#
+# Fields
+#   id            unique ID. STK-* = stakeholder need, SYS-<FN>-* = system requirement
+#   title         short name (becomes the SysML element name)
+#   text          the requirement. System requirements use "shall".
+#   rationale     why the requirement exists / where the number comes from
+#   parents       IDs this requirement derives from (trace up)
+#   allocated_to  logical function that owns it: MissionPlanning | MissionAutonomy | CommandAndControl
+#   measure       (optional) measure of effectiveness, emitted as a SysML constraint
+#   verification  method: Test | Analysis | Inspection | Demonstration
+#                 evidence: list of "<repo>::<test node id>" that close the requirement
+
+baseline: TERN-SRD rev B
+system: TERN Maritime Search-and-Rescue UAS
+
+stakeholder_needs:
+  - id: STK-001
+    title: rapidSearch
+    text: >-
+      The rescue coordinator needs a reported distress area searched for persons
+      in the water before a crewed helicopter could arrive on scene.
+    rationale: >-
+      Survival time in cold water can be under 2 hours. Crewed assets are often
+      45-90 min away; UAS pre-staged at coastal stations can launch in minutes.
+  - id: STK-002
+    title: safeOperations
+    text: >-
+      The aviation authority needs the UAS to never enter restricted airspace and
+      to always retain enough energy to recover safely.
+    rationale: Condition of the operating approval (beyond-visual-line-of-sight waiver).
+  - id: STK-003
+    title: predictableLinkLoss
+    text: >-
+      The operator needs every aircraft to behave predictably and safely when the
+      command-and-control link is lost.
+    rationale: Over-water operations routinely exceed line-of-sight radio range.
+  - id: STK-004
+    title: navResilience
+    text: >-
+      The operator needs aircraft to remain safe when satellite navigation is
+      degraded or jammed.
+    rationale: GNSS interference is increasingly common near ports and shipping lanes.
+  - id: STK-005
+    title: spanOfControl
+    text: >-
+      The rescue service needs one operator to supervise up to three aircraft at once.
+    rationale: Staffing; a single on-call pilot per coastal station.
+  - id: STK-006
+    title: rapidPlanning
+    text: >-
+      The operator needs a flyable search plan within minutes of receiving a
+      distress report.
+    rationale: Planning time is time not spent searching.
+  - id: STK-007
+    title: situationalAwareness
+    text: >-
+      The rescue coordinator needs to see every aircraft's state and every
+      detection in near-real time.
+    rationale: Detections must be handed off to surface rescue assets quickly.
+
+system_requirements:
+  # ---------------------------------------------------------------- Mission Planning
+  - id: SYS-MP-001
+    title: searchCoverage
+    text: >-
+      The Mission Planning function shall generate search plans that cover at least
+      95% of the searchable area (assigned area minus no-fly zones) at the commanded
+      track spacing.
+    rationale: >-
+      95% coverage at a track spacing of 1.6x sensor sweep half-width gives a
+      cumulative probability of detection of ~0.9 for a person in water (IAMSAR
+      parallel-sweep guidance, simplified).
+    parents: [STK-001]
+    allocated_to: MissionPlanning
+    measure: {name: coverageFraction, type: Real, op: ">=", value: "0.95"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_001_coverage
+
+  - id: SYS-MP-002
+    title: balancedPartition
+    text: >-
+      The Mission Planning function shall partition a search area among 1 to 3
+      aircraft such that each aircraft's assigned area is within 15% of the mean
+      assigned area.
+    rationale: Unbalanced partitions leave one aircraft idle while another runs out of energy.
+    parents: [STK-001, STK-005]
+    allocated_to: MissionPlanning
+    measure: {name: maxAreaDeviation, type: Real, op: "<=", value: "0.15"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_002_partition_balance
+
+  - id: SYS-MP-003
+    title: noFlyZoneAvoidance
+    text: >-
+      The Mission Planning function shall produce plans in which no route leg
+      intersects any no-fly zone expanded by a 200 m buffer.
+    rationale: 200 m covers worst-case cross-track error (50 m) plus GNSS error and wind drift margin.
+    parents: [STK-002]
+    allocated_to: MissionPlanning
+    measure: {name: minNfzClearance, type: LengthValue, op: ">=", value: "200 [m]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_003_nfz_clearance
+
+  - id: SYS-MP-004
+    title: energyReserve
+    text: >-
+      The Mission Planning function shall reject any plan whose predicted energy
+      use exceeds 80% of usable battery energy.
+    rationale: 20% reserve covers headwind, holding, and one missed VTOL landing attempt.
+    parents: [STK-002]
+    allocated_to: MissionPlanning
+    measure: {name: predictedEnergyFraction, type: Real, op: "<=", value: "0.80"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_004_energy_reserve
+
+  - id: SYS-MP-005
+    title: linkRangePlanning
+    text: >-
+      The Mission Planning function shall flag every route leg that exceeds the
+      predicted C2 link range and shall include a lost-link rally point inside
+      link range and outside all no-fly zones in every plan.
+    rationale: Gives Mission Autonomy a pre-approved place to go when the link drops (see SYS-MA-002).
+    parents: [STK-003]
+    allocated_to: MissionPlanning
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_005_link_range_and_rally
+
+  - id: SYS-MP-006
+    title: planningTime
+    text: >-
+      The Mission Planning function shall generate a complete plan for 3 aircraft
+      over a 400 km^2 search area in no more than 60 seconds on a laptop-class computer.
+    rationale: Derived from STK-006; leaves the operator time to review before launch.
+    parents: [STK-006]
+    allocated_to: MissionPlanning
+    measure: {name: planningTime, type: TimeValue, op: "<=", value: "60 [s]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_006_planning_time
+
+  - id: SYS-MP-007
+    title: planExportFormat
+    text: >-
+      The Mission Planning function shall export plans in the MissionPlan message
+      format defined in ICD-002.
+    rationale: Lets C2 and Mission Autonomy consume plans without manual re-entry.
+    parents: [STK-006]
+    allocated_to: MissionPlanning
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-planner::tests/test_requirements.py::test_sys_mp_007_icd002_schema
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_mp_007_plan_ingest
+
+  # ---------------------------------------------------------------- Mission Autonomy
+  - id: SYS-MA-001
+    title: routeFollowing
+    text: >-
+      The Mission Autonomy function shall fly uploaded mission plan waypoints in
+      sequence with a cross-track error of no more than 50 m in nominal conditions.
+    rationale: Track spacing assumes the aircraft is where the plan says it is.
+    parents: [STK-001]
+    allocated_to: MissionAutonomy
+    measure: {name: crossTrackError, type: LengthValue, op: "<=", value: "50 [m]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_001_cross_track
+
+  - id: SYS-MA-002
+    title: lostLinkContingency
+    text: >-
+      When the C2 link has been lost for more than 30 s, the Mission Autonomy
+      function shall fly to the plan's lost-link rally point; if the link is not
+      regained within 120 s of reaching the rally point, it shall return to launch.
+    rationale: >-
+      30 s rides through short dropouts. Flying toward the rally point (inside link
+      range) gives the best chance to re-acquire before committing to return.
+    parents: [STK-003]
+    allocated_to: MissionAutonomy
+    measure: {name: lostLinkDelay, type: TimeValue, op: "<=", value: "30 [s]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_002_lost_link_rally_then_rtl
+
+  - id: SYS-MA-003
+    title: linkRecovery
+    text: >-
+      When the C2 link is regained during a lost-link contingency, the Mission
+      Autonomy function shall hold position and await an operator command rather
+      than resume the search autonomously.
+    rationale: The operator must re-establish awareness before the aircraft goes back to work.
+    parents: [STK-003, STK-007]
+    allocated_to: MissionAutonomy
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_003_link_recovery_hold
+
+  - id: SYS-MA-004
+    title: navDegradedContingency
+    text: >-
+      When estimated horizontal position error exceeds 50 m, the Mission Autonomy
+      function shall suspend the search, return toward launch, and notify the
+      operator within 2 s.
+    rationale: Above 50 m error, coverage and geofence margins (SYS-MP-003) are no longer valid.
+    parents: [STK-004, STK-002]
+    allocated_to: MissionAutonomy
+    measure: {name: notifyLatency, type: TimeValue, op: "<=", value: "2 [s]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_004_nav_degraded
+
+  - id: SYS-MA-005
+    title: lowEnergyReturn
+    text: >-
+      When remaining battery energy falls to the energy required to return to
+      launch plus a 10% margin, the Mission Autonomy function shall abort the
+      mission and return to launch.
+    rationale: Plan-time reserve (SYS-MP-004) can be consumed by unforecast wind; this is the in-flight backstop.
+    parents: [STK-002]
+    allocated_to: MissionAutonomy
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_005_low_energy_rtl
+
+  - id: SYS-MA-006
+    title: detectionConfirm
+    text: >-
+      When the onboard detector reports a person in water with confidence of at
+      least 0.8, the Mission Autonomy function shall orbit the detection and send
+      a DetectionReport to C2 within 2 s.
+    rationale: Orbiting keeps eyes on target until a surface asset arrives.
+    parents: [STK-001, STK-007]
+    allocated_to: MissionAutonomy
+    measure: {name: reportLatency, type: TimeValue, op: "<=", value: "2 [s]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_006_detection_orbit_and_report
+
+  - id: SYS-MA-007
+    title: geofence
+    text: >-
+      The Mission Autonomy function shall prevent the aircraft from entering any
+      no-fly zone in every mode, including contingency routing.
+    rationale: Contingency routes are computed in flight and were not checked by the planner.
+    parents: [STK-002]
+    allocated_to: MissionAutonomy
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_007_geofence_all_modes
+
+  - id: SYS-MA-008
+    title: behaviorPriority
+    text: >-
+      The Mission Autonomy function shall arbitrate behaviors in the fixed priority
+      order geofence, operator abort, low energy, navigation degraded, lost link,
+      operator hold, detection confirm, mission execution.
+    rationale: >-
+      Safety-of-flight behaviors outrank mission behaviors; a fixed, inspectable order
+      is easier to certify than learned arbitration.
+    parents: [STK-002, STK-003, STK-004]
+    allocated_to: MissionAutonomy
+    verification:
+      method: Inspection
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_008_priority_order
+
+  - id: SYS-MA-009
+    title: operatorOverride
+    text: >-
+      The Mission Autonomy function shall accept ABORT, HOLD, RESUME and GOTO
+      commands in every mode, with ABORT taking precedence over every behavior
+      except the geofence.
+    rationale: The human stays in command of the mission (supervised autonomy).
+    parents: [STK-005, STK-002]
+    allocated_to: MissionAutonomy
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_ma_009_operator_override
+
+  # ---------------------------------------------------------------- Command and Control
+  - id: SYS-C2-001
+    title: stateReporting
+    text: >-
+      The Command and Control function shall report each aircraft's position,
+      mode, battery state and link quality to the operator at no less than 1 Hz.
+    rationale: 1 Hz is enough for supervisory control at SAR airspeeds (~25 m/s).
+    parents: [STK-007]
+    allocated_to: CommandAndControl
+    measure: {name: stateReportRate, type: Real, op: ">=", value: "1.0"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_c2_001_state_rate
+
+  - id: SYS-C2-002
+    title: linkLossDetection
+    text: >-
+      The Command and Control function shall declare a lost link within 5 s of the
+      last received heartbeat, on both the ground and the air side.
+    rationale: Both sides must agree a link is lost so the operator knows a contingency is underway.
+    parents: [STK-003]
+    allocated_to: CommandAndControl
+    measure: {name: detectionDelay, type: TimeValue, op: "<=", value: "5 [s]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_c2_002_link_loss_detection
+
+  - id: SYS-C2-003
+    title: commandAssurance
+    text: >-
+      The Command and Control function shall retry an unacknowledged operator
+      command up to 3 times at 1 s intervals and then report the command as failed.
+    rationale: The operator must never believe a command was executed when it was not.
+    parents: [STK-007, STK-005]
+    allocated_to: CommandAndControl
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_c2_003_command_retry
+
+  - id: SYS-C2-004
+    title: multiVehicleControl
+    text: >-
+      The Command and Control function shall support simultaneous supervision of
+      up to 3 aircraft from one ground control station.
+    rationale: Implements STK-005 span of control.
+    parents: [STK-005]
+    allocated_to: CommandAndControl
+    measure: {name: aircraftSupervised, type: Natural, op: ">=", value: "3"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_c2_004_three_aircraft
+
+  - id: SYS-C2-005
+    title: operatorAlerting
+    text: >-
+      The Command and Control function shall alert the operator to every detection
+      report and every contingency mode change within 2 s of receipt.
+    rationale: Detections drive the surface rescue; contingencies need operator attention.
+    parents: [STK-007]
+    allocated_to: CommandAndControl
+    measure: {name: alertLatency, type: TimeValue, op: "<=", value: "2 [s]"}
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_c2_005_alerting
+
+  - id: SYS-C2-006
+    title: messageIntegrity
+    text: >-
+      The Command and Control function shall discard duplicate and out-of-order
+      messages using per-sender sequence numbers.
+    rationale: Stale commands replayed after a dropout could re-trigger an old action.
+    parents: [STK-003]
+    allocated_to: CommandAndControl
+    verification:
+      method: Test
+      evidence:
+        - uas-mission-autonomy::tests/test_requirements.py::test_sys_c2_006_sequence_filtering

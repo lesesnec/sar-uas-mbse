@@ -1,0 +1,38 @@
+name: design-checks
+on: [push, pull_request]
+jobs:
+  traceability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - name: Toolchain unit tests
+        run: pytest -v
+      - name: Generated SysML matches requirements.yaml
+        run: python tools/gen_sysml.py --check
+      - name: Pull latest verification evidence from implementation repos
+        run: |
+          for r in uas-mission-planner uas-mission-autonomy; do
+            curl -fsSL "https://raw.githubusercontent.com/${{ github.repository_owner }}/$r/main/verification/results.json" \
+              -o "verification/evidence/$r.json" || echo "::warning::no evidence from $r, using committed copy"
+          done
+      - name: Traceability and verification closure (strict)
+        run: python tools/trace.py --strict --evidence verification/evidence/*.json
+      - uses: actions/upload-artifact@v4
+        with: {name: trace-reports, path: reports/}
+
+  sysml-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - run: pip install zstandard
+      - uses: actions/cache@v4
+        with: {path: .cache, key: sysml-pilot-0.64.0}
+      - name: Validate SysML v2 model with the OMG pilot implementation
+        run: tools/sysml_validate/validate.sh
